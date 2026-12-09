@@ -17,7 +17,7 @@ button.on,.go{background:var(--acc);color:#fff;border-color:var(--acc)}
 .tabs button{border-radius:0;font-weight:600}.tabs button:first-child{border-radius:8px 0 0 8px}.tabs button:last-child{border-radius:0 8px 8px 0}
 .it{display:flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:6px}
 .it>div{flex:1;min-width:0}.it b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.it small{color:var(--mute)}.it button{min-width:56px;padding:8px 6px;flex:0}
+.it small,.sub{color:var(--mute);font-size:13px}.it button{min-width:56px;padding:8px 6px;flex:0}
 .add{width:100%;margin-top:8px;font-weight:700;border-style:dashed;color:var(--acc)}
 .tag{display:inline-block;background:var(--gray);color:var(--mute);border-radius:6px;padding:0 6px;font-size:12px;margin-left:4px}
 .m{display:grid;grid-template-columns:84px 1fr 1fr 1fr 44px;gap:6px;align-items:center;margin-top:8px}.m small{grid-column:1/-1;color:var(--mute)}
@@ -30,7 +30,7 @@ button.on,.go{background:var(--acc);color:#fff;border-color:var(--acc)}
 .note{background:var(--gray);color:var(--mute);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
 #vid{width:100%;border-radius:10px;margin-top:8px}
 label{font-size:13px;color:var(--mute);display:block;margin-top:8px}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:20px;display:none;z-index:9}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:20px;display:none;z-index:9;max-width:90%;text-align:center}
 .empty{color:var(--mute);text-align:center;padding:24px 0}
 </style>
 </head>
@@ -44,20 +44,26 @@ label{font-size:13px;color:var(--mute);display:block;margin-top:8px}
 <script>
 const $=s=>document.querySelector(s);
 const cfg=(()=>{try{return JSON.parse(localStorage.cfg||'{}')}catch{return{}}})();
-const S={who:'제임스',tab:'read',q:[],min:{flow:0,audio:0,en:0,ko:0,math:0},act:{read:[],listen:[]},audio:[],kind:'영어책',cur:null,flowT:''};
+const S={who:'제임스',tab:'read',q:[],min:{flow:0,audio:0,en:0,ko:0,math:0},act:{read:[],listen:[]},audio:[],series:[],kind:'영어책',cur:null,keep:{},flowT:'',seq:0};
 const TYPES=['그림책','리더스','챕터북','소설','지식책'],ML={flow:'흘려듣기',audio:'집중듣기',en:'영어책 읽기',ko:'한글책 읽기',math:'수학'};
-const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3000)};
 const api=async(a,p={})=>{if(!cfg.url)throw Error('설정이 필요해요');const r=await(await fetch(cfg.url+'?'+new URLSearchParams({t:cfg.token,a,...p}))).json();if(r.error)throw Error(r.error);return r};
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const curTitle=()=>$('#q')?$('#q').value.trim():'';   // 누르는 순간의 입력값 (예전 검색어를 쓰지 않음)
 $('#date').value=today();
 
 /* ── 목록 (서버 목록 + 오늘 담은 것) ── */
 const find=(kind,title)=>S.q.find(e=>e.kind===kind&&e.title===title);
 function items(tab){
-  if(tab==='read'){const a=S.act.read.map(x=>({...x}));S.q.filter(e=>e.kind!=='집듣'&&!a.some(x=>x.kind===e.kind&&x.title===e.title)).forEach(e=>a.push({kind:e.kind,title:e.title,inTree:e.inTree,added:1}));return a}
-  const a=S.act.listen.map(x=>({kind:'집듣',...x}));S.q.filter(e=>e.kind==='집듣'&&!a.some(x=>x.title===e.title)).forEach(e=>a.push({kind:'집듣',title:e.title,min:e.audioMin,inTree:e.inTree,added:1}));return a}
-const gray=it=>it.kind!=='한글책'&&!it.inTree?'<span class="tag">책나무에 없음</span>':'';
+  if(tab==='read'){
+    const a=S.act.read.map(x=>({...x}));
+    S.q.filter(e=>e.kind!=='집듣'&&!a.some(x=>x.kind===e.kind&&x.title===e.title)).forEach(e=>a.push({kind:e.kind,title:e.title,src:e.src,pages:e.treePages,series:e.series,added:1}));
+    return a}
+  const a=S.act.listen.map(x=>({kind:'집듣',...x}));
+  S.q.filter(e=>e.kind==='집듣'&&!a.some(x=>x.title===e.title)).forEach(e=>a.push({kind:'집듣',title:e.title,min:e.audioMin,source:e.source,src:e.src,series:e.series,added:1}));
+  return a}
+const tag=it=>it.kind!=='한글책'&&it.src!=='tree'?'<span class="tag">내 추가</span>':'';
 
 function render(){
   $('#tabs').innerHTML=[['read','책읽기'],['listen','집중듣기'],['time','시간']].map(([k,n])=>`<button data-a="tab" data-k="${k}" class="${S.tab===k?'on':''}">${n}</button>`).join('');
@@ -70,9 +76,10 @@ function render(){
     const L=items(S.tab);
     h=`<button class="add" data-a="add">+ 책 추가 (📷 스캔 · 검색)</button>`;
     h+=L.length?L.map((it,i)=>{const e=find(it.kind,it.title);
+      const sub=S.tab==='read'?`${it.kind==='영어책'?'영':'한'}${it.series?' · '+esc(it.series):''}${tag(it)}`:`${it.min?it.min+'분':'길이 없음'}${it.source?' · '+esc(it.source):''}${tag(it)}`;
       return S.tab==='read'
-      ?`<div class="it"><div><b>${esc(it.title)}</b><small>${it.kind==='영어책'?'영':'한'}${gray(it)}</small></div><button data-a="ing" data-i="${i}" class="${e&&e.state==='ing'?'on':''}">읽음</button><button data-a="done" data-i="${i}" class="${e&&e.state==='done'?'on':''}">완독</button><button data-a="more" data-i="${i}">⋯</button></div>`
-      :`<div class="it"><div><b>${esc(it.title)}</b><small>${it.min?it.min+'분':'길이 없음'}${gray(it)}</small></div><button data-a="hear" data-i="${i}" class="${e?'on':''}">들음</button><button data-a="end" data-i="${i}">끝</button></div>`}).join('')
+      ?`<div class="it"><div><b>${esc(it.title)}</b><small>${sub}</small></div><button data-a="ing" data-i="${i}" class="${e&&e.state==='ing'?'on':''}">읽음</button><button data-a="done" data-i="${i}" class="${e&&e.state==='done'?'on':''}">완독</button><button data-a="more" data-i="${i}">⋯</button></div>`
+      :`<div class="it"><div><b>${esc(it.title)}</b><small>${sub}</small></div><button data-a="hear" data-i="${i}" class="${e?'on':''}">들음</button><button data-a="end" data-i="${i}">끝</button></div>`}).join('')
       :`<div class="empty">${S.tab==='read'?'읽는 중인 책이 없어요':'듣는 중인 책이 없어요'}<br>위에서 책을 추가하세요</div>`;
   }
   $('#panel').innerHTML=h;
@@ -83,23 +90,26 @@ function render(){
 /* ── 클릭 처리 ── */
 document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,k=t.dataset.k,i=+t.dataset.i;
-  if(a==='tab'){S.tab=k;S.flowT=$('#flowT')?$('#flowT').value:S.flowT;return render()}
-  if(a==='min'){S.min[k]=Math.max(0,S.min[k]+ +t.dataset.n);return render()}
+  if(a==='tab'){S.flowT=$('#flowT')?$('#flowT').value:S.flowT;S.tab=k;return render()}
+  if(a==='min'){S.flowT=$('#flowT')?$('#flowT').value:S.flowT;S.min[k]=Math.max(0,S.min[k]+ +t.dataset.n);return render()}
   if(a==='cfg'){cfg.url=$('#url').value.trim();cfg.token=$('#tok').value;localStorage.cfg=JSON.stringify(cfg);toast('설정을 저장했어요');return load()}
   if(a==='add')return openModal();
-  if(a==='close'){$('#ov').style.display='none';stopCam();return}
+  if(a==='close'){$('#ov').style.display='none';stopCam();S.seq++;return}
   const it=items(S.tab)[i];
   if(a==='ing'||a==='done'){
-    const e=find(it.kind,it.title),st=a;
-    if(e&&e.state===st){S.q.splice(S.q.indexOf(e),1);return render()}
-    let pages='';
-    if(st==='done'&&(it.kind==='한글책'||!it.inTree)){pages=prompt(it.title+'\n쪽수를 입력하세요');if(!+pages)return toast('쪽수가 필요해요')}
+    const e=find(it.kind,it.title);
+    if(e&&e.state===a){S.q.splice(S.q.indexOf(e),1);return render()}
+    let pages='',w=false;
+    if(a==='done'&&(it.kind==='한글책'||it.src!=='tree'||!+it.pages)){
+      pages=prompt(it.title+'\n쪽수를 입력하세요',it.pages||'');if(!+pages)return toast('쪽수가 필요해요');w=true}
     if(e)S.q.splice(S.q.indexOf(e),1);
-    S.q.push({kind:it.kind,title:it.title,state:st,pages,inTree:it.inTree});return render()}
+    S.q.push({kind:it.kind,title:it.title,state:a,pages,writePages:w,src:it.src,treePages:it.pages,inTree:it.kind==='한글책'?true:it.src==='tree',series:it.series});
+    return render()}
   if(a==='hear'){
     const e=find('집듣',it.title);if(e){S.q.splice(S.q.indexOf(e),1);return render()}
-    let m=it.min;if(!+m){m=prompt(it.title+'\n음원 길이(분)를 입력하세요');if(!+m)return}
-    S.q.push({kind:'집듣',title:it.title,audioMin:+m,addMin:true,inTree:it.inTree});return render()}
+    let m=it.min,s=it.source||'';
+    if(!+m){m=prompt(it.title+'\n음원 길이(분)를 입력하세요');if(!+m)return;s=s||prompt('음원 출처 (선택: 유튜브, 오디오북 앱 등)')||''}
+    S.q.push({kind:'집듣',title:it.title,audioMin:+m,source:s,addMin:true,src:it.src,inTree:it.src==='tree',series:it.series});return render()}
   if(a==='end'||a==='more'){
     if(!confirm(it.title+(a==='end'?'\n듣기를 끝낼까요? 목록에서 빠져요.':'\n그만 읽을까요? 목록에서 빠져요.')))return;
     try{await api('hide',{who:S.who,title:it.title});S.act.read=S.act.read.filter(x=>x.title!==it.title);S.act.listen=S.act.listen.filter(x=>x.title!==it.title);render()}catch(e){toast(e.message)}}
@@ -107,60 +117,117 @@ document.addEventListener('click',async ev=>{
 [0,1].forEach(i=>$('#w'+i).onclick=()=>{S.who=['제임스','제니'][i];$('#w0').className=i?'':'on';$('#w1').className=i?'on':'';S.q=[];load()});
 
 /* ── 책 추가 창 ── */
-function openModal(){S.cur=null;S.kind=S.tab==='listen'?'집듣':'영어책';$('#ov').style.display='flex';drawModal()}
+function openModal(){S.cur=null;S.keep={};S.kind=S.tab==='listen'?'집듣':'영어책';S.seq++;$('#ov').style.display='flex';drawModal()}
 function drawModal(){
-  const kinds=S.tab==='listen'?['집듣']:['영어책','한글책'];
+  const kinds=S.tab==='listen'?['집듣']:['영어책','한글책'],kor=S.kind==='한글책';
   $('#md').innerHTML=`<div class="row"><b style="flex:3;font-size:18px">책 추가</b><button data-a="close" style="flex:0 0 48px">✕</button></div>
   <div class="row" style="margin-top:8px">${kinds.map(k=>`<button id="k${k}" class="${S.kind===k?'on':''}">${k}</button>`).join('')}</div>
-  <div class="row" style="margin-top:8px"><input id="q" placeholder="제목 검색 또는 ISBN"><button id="scan" style="flex:0 0 92px">📷 스캔</button></div>
-  <video id="vid" hidden playsinline muted></video><div id="cands"></div><div id="det"></div>`;
-  kinds.forEach(k=>$('#k'+k).onclick=()=>{S.kind=k;S.cur=null;drawModal()});
-  let tm;$('#q').oninput=e=>{clearTimeout(tm);const q=e.target.value.trim();if(/^97[89]\d{10}$/.test(q))return isbn(q);if(q.length>=3)tm=setTimeout(()=>lookup(q),400)};
+  <div class="row" style="margin-top:8px"><input id="q" placeholder="${kor?'한글 책 제목':'영어 책 제목 또는 ISBN'}" autocomplete="off"><button id="scan" style="flex:0 0 92px">📷 스캔</button></div>
+  <video id="vid" hidden playsinline muted></video>
+  <div class="row" style="margin-top:6px">${kor?'':'<button id="bs">검색</button>'}<button id="bx">외부 도서에서 찾기</button><button id="bm">${kor?'이 제목으로 추가':'직접 입력'}</button></div>
+  <div id="cands"></div><div id="det"></div>
+  <datalist id="sl">${S.series.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+  kinds.forEach(k=>$('#k'+k).onclick=()=>{S.kind=k;S.cur=null;S.keep={};S.seq++;drawModal()});
+  let tm;
+  $('#q').oninput=e=>{S.keep={};S.cur=null;S.seq++;clearTimeout(tm);$('#det').innerHTML='';const q=e.target.value.trim();
+    if(/^97[89]\d{10}$/.test(q))return isbn(q);
+    if(!kor&&q.length>=3)tm=setTimeout(()=>search(curTitle()),500)};
   $('#scan').onclick=scan;
+  if($('#bs'))$('#bs').onclick=()=>{const q=curTitle();if(q.length<2)return toast('제목을 입력하세요');search(q)};
+  $('#bx').onclick=ext;
+  $('#bm').onclick=()=>{const q=curTitle();if(!q)return toast('제목을 입력하세요');
+    S.cur={...S.keep,kind:S.kind,title:q,src:kor?'tree':'',inTree:kor,type:'그림책',level:'',treePages:''};$('#cands').innerHTML='';det()};
 }
-async function lookup(q,keep={}){
-  if(S.kind==='한글책'){S.cur={...keep,kind:'한글책',title:q,inTree:true};$('#cands').innerHTML='';return det()}
-  try{const r=(await api('search',{q})).r;
-    $('#cands').innerHTML=r.map((c,i)=>`<button class="cand" data-i="${i}">${esc(c[0])}${keep.prev===c[0]?'<span class="tag">지난번 선택</span>':''}<br><small>${c[1]} · ${c[2]}쪽 · ${c[3]}</small></button>`).join('')+`<button class="cand" data-i="-1" style="color:var(--mute)">찾는 책이 없어요 (책나무에 없음)</button>`;
-    [...$('#cands').children].forEach(b=>b.onclick=()=>{const i=+b.dataset.i,c=r[i];
-      S.cur=i<0?{...keep,kind:S.kind,title:q,inTree:false,type:'그림책'}:{...keep,kind:S.kind,title:c[0],inTree:true,type:c[3],pages:c[2],level:c[1]};
-      $('#cands').innerHTML='';det()})}catch(e){toast('검색 실패: '+e.message)}}
+
+async function search(q){
+  const my=++S.seq;$('#cands').innerHTML='<div class="note">검색 중…</div>';
+  try{const r=(await api('search',{q})).r;if(my!==S.seq)return;   // 늦게 도착한 예전 응답은 버림
+    $('#cands').innerHTML=(r.length?r.map((c,i)=>`<button class="cand" data-i="${i}">${esc(c[0])}${c[4]==='mine'?'<span class="tag">내 추가</span>':''}${S.keep.prev===c[0]?'<span class="tag">지난번 선택</span>':''}<br><small>${esc(c[1]||'단계 없음')} · ${+c[2]>0?c[2]+'쪽':'쪽수 없음'} · ${esc(c[3]||'')}${c[5]?' · '+esc(c[5]):''}</small></button>`).join(''):'<div class="note">책나무와 내 추가 책에서 찾지 못했어요. 아래 버튼으로 외부에서 찾거나 직접 입력하세요.</div>');
+    [...$('#cands').querySelectorAll('.cand')].forEach(b=>b.onclick=()=>{const c=r[+b.dataset.i];
+      S.cur={...S.keep,kind:S.kind,title:c[0],src:c[4],inTree:c[4]==='tree',level:c[1],type:c[3],treePages:c[2],pages:+c[2]>0?c[2]:(S.keep.pages||''),series:c[5]||''};
+      $('#cands').innerHTML='';det()})}
+  catch(e){if(my===S.seq)$('#cands').innerHTML='';toast('검색 실패: '+e.message)}}
+
 async function isbn(code){
-  try{const r=await api('isbn',{q:code}),m=r.remembered;
-    const title=m?m[2]||m[1]:r.info.title;if(!title)return toast('책 정보를 못 찾았어요. 제목으로 검색하세요');
-    $('#q').value=title;const keep={isbn:code,barcodeTitle:m?m[1]:r.info.title,pages:m?m[4]:r.info.pages,prev:m?m[2]:''};
-    if(S.kind==='한글책'){S.cur={...keep,kind:'한글책',title,inTree:true};$('#cands').innerHTML='';return det()}
-    await lookup(title,keep)}catch(e){toast('조회 실패: '+e.message)}}
+  const my=++S.seq;
+  try{const r=await api('isbn',{q:code});if(my!==S.seq)return;
+    const m=r.remembered,title=m?(m[2]||m[1]):((r.info&&r.info.title)||'');
+    if(!title)return toast('책 정보를 못 찾았어요. 제목으로 검색하세요');
+    $('#q').value=title;S.keep={isbn:code,barcodeTitle:m?m[1]:title,pages:m?m[4]:(r.info?r.info.pages:''),prev:m?m[2]:''};
+    if(S.kind==='한글책'){S.cur={...S.keep,kind:'한글책',title,src:'tree',inTree:true,treePages:''};$('#cands').innerHTML='';return det()}
+    await search(title)}
+  catch(e){toast('조회 실패: '+e.message)}}
+
 let cam;const stopCam=()=>{if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}const v=$('#vid');if(v)v.hidden=true};
 async function scan(){
   if(!('BarcodeDetector' in window))return toast('스캔을 지원하지 않는 브라우저예요. ISBN을 입력하세요');
   const v=$('#vid');try{cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=cam;v.hidden=false;await v.play();
   const d=new BarcodeDetector({formats:['ean_13']});
   while(cam){const r=await d.detect(v).catch(()=>[]);const c=r.find(x=>/^97[89]/.test(x.rawValue));if(c){stopCam();return isbn(c.rawValue)}await new Promise(r=>setTimeout(r,300))}}catch{toast('카메라를 열 수 없어요')}}
-function det(){const c=S.cur,el=$('#det');if(!c){el.innerHTML='';return}
-  const len=(S.audio.find(x=>x[0]===c.title)||[])[1];
-  let h=`<div class="it" style="display:block"><b style="white-space:normal">${esc(c.title)}</b>${c.kind!=='한글책'&&c.inTree?`<small>${c.level||''} · ${c.pages||'?'}쪽 · ${c.type||''}</small>`:''}</div>`;
-  if(c.kind!=='한글책'&&!c.inTree)h+=`<div class="note">책나무에 없는 책이에요. 아는 만큼 입력하세요.</div><label>유형</label><select id="ty">${TYPES.map(x=>`<option ${x===c.type?'selected':''}>${x}</option>`).join('')}</select><label>단계 (선택)</label><input id="lv" placeholder="예: J4">`;
-  if(c.kind==='집듣')h+=`<label>음원 길이(분)${len?' · 저장된 길이를 불러왔어요':''}</label><input id="am" type="number" value="${len||''}"><button class="go" id="g1" style="width:100%;margin-top:10px">담기</button>`;
-  else{if(c.kind==='한글책'||!c.inTree)h+=`<label>쪽수</label><input id="pg" type="number" value="${c.pages||''}">`;
-    h+=`<div class="row" style="margin-top:10px"><button class="go" id="g1">읽음</button><button class="go" id="g2">완독</button></div>`}
-  el.innerHTML=h;
-  const push=st=>{const x={...c};if($('#ty'))x.type=$('#ty').value;if($('#lv'))x.level=$('#lv').value;if($('#pg'))x.pages=$('#pg').value;x.state=st;
-    if(x.kind==='집듣'){x.audioMin=+$('#am').value;x.addMin=true;if(!x.audioMin)return toast('음원 길이를 입력하세요')}
-    else if(st==='done'&&(x.kind==='한글책'||!x.inTree)&&!+x.pages)return toast('쪽수를 입력하세요');
-    const o=find(x.kind,x.title);if(o)S.q.splice(S.q.indexOf(o),1);S.q.push(x);S.tab=x.kind==='집듣'?'listen':'read';$('#ov').style.display='none';render()};
-  $('#g1').onclick=()=>push(c.kind==='집듣'?'listen':'ing');if($('#g2'))$('#g2').onclick=()=>push('done')}
+
+/* ── 외부 도서 검색 (구글북스 · Open Library) — 키 없이 폰에서 직접 조회. 쪽수는 참고용 ── */
+async function extSearch(q,kor){
+  const out=[];let fail=0;
+  try{const j=await(await fetch('https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent('intitle:'+q)+'&maxResults=10&printType=books'+(kor?'&langRestrict=ko':''))).json();
+    (j.items||[]).forEach(it=>{const v=it.volumeInfo||{};if(!v.title)return;out.push({title:v.title+(v.subtitle?': '+v.subtitle:''),author:(v.authors||[]).join(', '),pages:v.pageCount||'',isbn:((v.industryIdentifiers||[]).find(x=>x.type==='ISBN_13')||{}).identifier||'',from:'구글북스'})})}catch{fail++}
+  if(!kor)try{const j=await(await fetch('https://openlibrary.org/search.json?title='+encodeURIComponent(q)+'&limit=10&fields=title,author_name,number_of_pages_median,isbn')).json();
+    (j.docs||[]).forEach(d=>{if(!d.title)return;out.push({title:d.title,author:(d.author_name||[]).join(', '),pages:d.number_of_pages_median||'',isbn:(d.isbn||[]).find(x=>String(x).length===13)||'',from:'Open Library'})})}catch{fail++}
+  const seen=new Set();return{list:out.filter(x=>{const k=(x.title+'|'+x.author).toLowerCase();if(seen.has(k))return false;seen.add(k);return true}),fail}}
+async function ext(){
+  const q=curTitle();if(q.length<2)return toast('제목을 입력하세요');
+  const my=++S.seq;$('#cands').innerHTML='<div class="note">외부 도서에서 찾는 중…</div>';
+  const {list,fail}=await extSearch(q,S.kind==='한글책');if(my!==S.seq)return;
+  $('#cands').innerHTML=list.length?`<div class="note">외부 도서 정보예요. 쪽수는 판본마다 달라서 참고용이에요.</div>`+list.map((x,i)=>`<button class="cand" data-i="${i}">${esc(x.title)}<br><small>${esc(x.author||'저자 없음')} · ${x.pages?x.pages+'쪽(참고)':'쪽수 없음'} · ${x.from}</small></button>`).join('')
+    :`<div class="note">${fail?'외부 도서 검색에 연결하지 못했어요. 인터넷 연결을 확인하거나 직접 입력하세요.':'외부 도서에서도 찾지 못했어요. 직접 입력하세요.'}</div>`;
+  [...$('#cands').querySelectorAll('.cand')].forEach(b=>b.onclick=()=>{const x=list[+b.dataset.i],kor=S.kind==='한글책';
+    S.cur={...S.keep,kind:S.kind,title:x.title,src:kor?'tree':'',inTree:kor,type:'',level:'',treePages:'',pages:x.pages||S.keep.pages||'',isbn:x.isbn||S.keep.isbn,barcodeTitle:x.title,series:''};
+    $('#cands').innerHTML='';det()})}
+
+/* ── 책 정보 입력 ── */
+function det(){
+  const c=S.cur,el=$('#det');if(!c){el.innerHTML='';return}
+  const eng=c.kind!=='한글책',tree=c.src==='tree',aud=c.kind==='집듣';
+  const showPg=c.kind==='한글책'||(c.kind==='영어책'&&(!tree||!(+c.treePages>0)))||(aud&&!tree);
+  const editT=c.kind==='한글책'||!tree;
+  const opts=aud?S.audio.filter(a=>a[0]===c.title):[];
+  const au=opts.length===1?opts[0]:null;
+  let h='<div style="margin-top:10px">';
+  h+=editT?`<label>제목</label><input id="ti" value="${esc(c.title)}">`:`<div class="it" style="display:block"><b style="white-space:normal">${esc(c.title)}</b><small>${esc(c.level||'')} · ${+c.treePages>0?c.treePages+'쪽':'쪽수 없음'} · ${esc(c.type||'')}</small></div>`;
+  if(eng&&!tree)h+=`<div class="note">책나무에 없는 책이에요. 아는 만큼 입력하면 책나무2에 모아둬요.</div><label>유형</label><select id="ty">${TYPES.map(x=>`<option ${x===c.type?'selected':''}>${x}</option>`).join('')}</select><label>단계 (선택)</label><input id="lv" placeholder="예: J4" value="${esc(c.level||'')}">`;
+  if(eng&&tree&&showPg)h+=`<div class="note">책나무에 쪽수가 없어요. 쪽수를 직접 입력하세요.</div>`;
+  if(eng)h+=`<label>시리즈 (선택${c.type==='리더스'?' · 리더스는 시리즈를 적어두면 묶어서 볼 수 있어요':''})</label><input id="sr" list="sl" value="${esc(c.series||'')}" autocomplete="off">`;
+  if(showPg)h+=`<label>쪽수${aud?' (선택, 참고용)':''}${c.pages&&!tree?' · 참고값이 채워져 있어요. 확인하세요':''}</label><input id="pg" type="number" inputmode="numeric" value="${esc(c.pages||'')}">`;
+  if(aud){
+    h+=opts.length>1?`<label>저장된 음원</label>`+opts.map((a,i)=>`<button class="cand" data-au="${i}">${esc(a[2]||'출처 없음')} · ${a[1]}분</button>`).join(''):'';
+    h+=`<label>음원 출처 (선택: 유튜브, 오디오북 앱 등)</label><input id="as" value="${esc(au?au[2]||'':(c.source||''))}"><label>음원 길이(분)${au?' · 저장된 길이를 불러왔어요':''}</label><input id="am" type="number" inputmode="numeric" value="${esc(au?au[1]:(c.audioMin||''))}"><button class="go" id="g1" style="width:100%;margin-top:10px">담기</button>`;
+  }else h+=`<div class="row" style="margin-top:10px"><button class="go" id="g1">읽음</button><button class="go" id="g2">완독</button></div>`;
+  el.innerHTML=h+'</div>';
+  el.querySelectorAll('[data-au]').forEach(b=>b.onclick=()=>{const a=opts[+b.dataset.au];$('#as').value=a[2]||'';$('#am').value=a[1]});
+  const push=st=>{const x={...c};
+    x.title=((($('#ti')?$('#ti').value:c.title))||'').trim();if(!x.title)return toast('제목을 입력하세요');
+    if($('#ty'))x.type=$('#ty').value;if($('#lv'))x.level=$('#lv').value.trim();if($('#sr'))x.series=$('#sr').value.trim();
+    if($('#pg')){x.pages=$('#pg').value;x.writePages=+x.pages>0}
+    x.state=st;
+    if(aud){x.audioMin=+$('#am').value;x.source=$('#as').value.trim();x.addMin=true;if(!x.audioMin)return toast('음원 길이를 입력하세요')}
+    else if(st==='done'&&$('#pg')&&!x.writePages)return toast('쪽수를 입력하세요');
+    x.inTree=x.kind==='한글책'?true:x.src==='tree';
+    const o=find(x.kind,x.title);if(o)S.q.splice(S.q.indexOf(o),1);
+    S.q.push(x);S.tab=aud?'listen':'read';$('#ov').style.display='none';stopCam();S.seq++;render()};
+  $('#g1').onclick=()=>push(aud?'listen':'ing');if($('#g2'))$('#g2').onclick=()=>push('done')}
 
 /* ── 저장 ── */
 $('#send').onclick=async()=>{
   if(!cfg.url){S.tab='time';render();return toast('연결 설정을 먼저 하세요')}
+  S.flowT=$('#flowT')?$('#flowT').value:S.flowT;
   const min={...S.min};min.audio+=S.q.filter(e=>e.kind==='집듣'&&e.addMin).reduce((s,e)=>s+(+e.audioMin||0),0);
-  if(!S.q.length&&!Object.values(min).some(Boolean))return toast('저장할 내용이 없어요');
+  if(!S.q.length&&!Object.values(min).some(Boolean)&&!S.flowT)return toast('저장할 내용이 없어요');
   const b=$('#send');b.disabled=true;b.textContent='저장 중…';
   try{const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({t:cfg.token,who:S.who,date:$('#date').value,min,flowTitle:S.flowT,books:S.q})})).json();
     if(r.error)throw Error(r.error);toast('저장했어요 ✓');S.q=[];S.min={flow:0,audio:0,en:0,ko:0,math:0};S.flowT='';await load()}
   catch(e){toast('저장 실패: '+e.message)}b.disabled=false;render()};
-async function load(){render();if(!cfg.url)return;try{S.act=await api('active',{who:S.who});S.audio=(await api('audio')).r;render()}catch(e){toast('목록을 못 불러왔어요: '+e.message)}}
+async function load(){render();if(!cfg.url)return;
+  try{const [a,au,se]=await Promise.all([api('active',{who:S.who}),api('audio'),api('series')]);S.act=a;S.audio=au.r;S.series=se.r;render()}
+  catch(e){toast('목록을 못 불러왔어요: '+e.message)}}
 load();
 </script>
 </body>
