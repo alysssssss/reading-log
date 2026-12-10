@@ -167,12 +167,7 @@ async function scan(){
 
 /* ── 외부 도서 검색 (구글북스 · Open Library) — 키 없이 폰에서 직접 조회. 쪽수는 참고용 ── */
 async function extSearch(q,kor){
-  const out=[];let fail=0;
-  try{const j=await(await fetch('https://www.googleapis.com/books/v1/volumes?q='+encodeURIComponent('intitle:'+q)+'&maxResults=10&printType=books'+(kor?'&langRestrict=ko':''))).json();
-    (j.items||[]).forEach(it=>{const v=it.volumeInfo||{};if(!v.title)return;out.push({title:v.title+(v.subtitle?': '+v.subtitle:''),author:(v.authors||[]).join(', '),pages:v.pageCount||'',isbn:((v.industryIdentifiers||[]).find(x=>x.type==='ISBN_13')||{}).identifier||'',from:'구글북스'})})}catch{fail++}
-  if(!kor)try{const j=await(await fetch('https://openlibrary.org/search.json?title='+encodeURIComponent(q)+'&limit=10&fields=title,author_name,number_of_pages_median,isbn')).json();
-    (j.docs||[]).forEach(d=>{if(!d.title)return;out.push({title:d.title,author:(d.author_name||[]).join(', '),pages:d.number_of_pages_median||'',isbn:(d.isbn||[]).find(x=>String(x).length===13)||'',from:'Open Library'})})}catch{fail++}
-  const seen=new Set();return{list:out.filter(x=>{const k=(x.title+'|'+x.author).toLowerCase();if(seen.has(k))return false;seen.add(k);return true}),fail}}
+  try{const r=await api('ext',{q,kor:kor?'1':'0'});return{list:r.list||[],fail:r.fail||0}}catch(e){return{list:[],fail:1}}}
 async function ext(){
   const q=curTitle();if(q.length<2)return toast('제목을 입력하세요');
   const my=++S.seq;$('#cands').innerHTML='<div class="note">외부 도서에서 찾는 중…</div>';
